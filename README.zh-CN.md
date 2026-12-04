@@ -1,5 +1,7 @@
 # 小科学家 · 学习App —— 用知识图谱学化学
 
+[![CI](https://github.com/tianyu487/learning-app/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tianyu487/learning-app/actions/workflows/ci.yml)
+
 [English](README.md) | **简体中文**
 
 「小科学家」是一个给孩子和青少年用的网页学习应用。它把中学到大学入门的化学画成一张 **324 颗知识星的星图**,
@@ -44,6 +46,23 @@
 
 主页面通过相对路径 `../化学项目库/...`、`../读经典项目库/...` 链接到项目卡片和习题,
 所以 `学习App/`、`化学项目库/`、`读经典项目库/` 三个文件夹需要保持同级。
+
+## 测试
+
+```sh
+npm install
+npm test      # 36 个测试,约 10 秒;需要 Google Chrome(或设置 CHROME_PATH)
+```
+
+每次推送和 PR 都会在 GitHub Actions 上自动运行,分三部分:
+
+| 文件 | 检查什么 |
+|---|---|
+| `tests/data.test.mjs` | 生成的内容数据:README 里引用的各项数量、id 不重复、每道题的答案序号和知识点标注都有效、每条连线两端都是真实知识点,以及**先修关系里没有环** |
+| `tests/app.test.mjs` | 用无头 Chrome 打开真实页面:每个视图都能正常渲染;**掌握度规则**(0–3 级、答对后再答错不会降级、没有题目的知识点最高到 1 级);刷新后进度还在;星图画出全部 324 颗星且**每次布局一致**,选中时高亮的前置链和后继链完全正确;进度导出 / 导入 |
+| `tests/links.test.mjs` | 应用到项目库的每个链接、站点入口跳转、README 引用的每个文件 |
+
+内容数据是在本仓库之外生成的,所以这些测试负责拦住"生成出错"的情况(缺知识点、先修关系成环、答案序号错位),不让它影响到学习者。
 
 ## 技术架构
 
@@ -117,6 +136,7 @@ flowchart TB
 
 ```
 index.html                   站点入口,跳转到应用主页面(GitHub Pages 用)
+tests/                       数据、应用、链接测试(Node.js 测试框架 + 无头 Chrome)
 学习App/
   小科学家_网络星图版.html     主页面:结构、样式和全部应用逻辑
   chem_courses.js            81 门化学课程 + 选择题测评数据(GRAPH_COURSES、GRAPH_QUIZ)
@@ -146,4 +166,3 @@ docs/screenshots/            README 用的截图
 - 进度只在一个浏览器里,换设备需要导出 / 导入;没有账号和同步。
 - 目前只填充了化学。`chem_*.js` 由数据源(chemistry_graph.json / chemistry_data.js)自动生成,
   数据源不在本仓库内,修改数据时注意同步。
-- 还没有自动化测试。

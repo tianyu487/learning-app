@@ -2,3 +2,4 @@
 ._*
 *.bak
 *.zip
+node_modules/

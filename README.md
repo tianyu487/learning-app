@@ -1,12 +1,15 @@
 # Little Scientist (小科学家) — a knowledge-graph learning app for chemistry
 
+[![CI](https://github.com/tianyu487/learning-app/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tianyu487/learning-app/actions/workflows/ci.yml)
+
 **English** | [简体中文](README.zh-CN.md)
 
 Little Scientist is a browser-based learning app for children and teenagers. It turns school chemistry into
 a **map of 324 knowledge points** drawn as a galaxy, and lets a learner light up each star by doing a
 hands-on project or a short course and then **answering questions about it** — never by ticking a box.
 
-It is a single static web page: no framework, no build step, no server, no account.
+It is a single static web page: no framework, no build step, no server, no account. Node.js is used only
+to run the tests.
 
 **▶ Live demo: <https://tianyu487.github.io/learning-app/>**
 &nbsp;·&nbsp; The interface is in Chinese. Progress is stored only in your own browser.
@@ -52,6 +55,24 @@ python3 -m http.server 8000      # optional — opening the file directly also w
 
 Keep the three folders `学习App/`, `化学项目库/` and `读经典项目库/` side by side: the app links to the
 project pages by relative path.
+
+## Tests
+
+```sh
+npm install
+npm test      # 36 tests, about 10 seconds; needs Google Chrome (or set CHROME_PATH)
+```
+
+The suite runs on every push and pull request (GitHub Actions) and covers three things:
+
+| File | What it checks |
+|---|---|
+| `tests/data.test.mjs` | The generated content: the counts quoted in this README, unique ids, every quiz answer index and knowledge-point tag in range, every edge between real knowledge points, and **no cycles in the prerequisite graph** |
+| `tests/app.test.mjs` | The real page in headless Chrome: every view renders without errors, the **mastery rules** (levels 0–3, wrong answers never undo a right one, untested points stop at level 1), progress surviving a reload, the galaxy drawing all 324 stars **identically on every load** and highlighting exactly the prerequisite and follow-on chains, and progress export / import |
+| `tests/links.test.mjs` | Every link from the app to the project libraries, the site redirect, and every file the READMEs reference |
+
+The content is generated outside this repository, so these tests are what stop a bad regeneration
+(a missing knowledge point, a prerequisite loop, a wrong answer index) from reaching learners.
 
 ## Technical architecture
 
@@ -135,6 +156,7 @@ is sent anywhere. Export and import cover moving between devices until accounts 
 
 ```
 index.html                       Site entry point — redirects to the app (used by GitHub Pages)
+tests/                           Data, app and link tests (Node.js test runner + headless Chrome)
 学习App/                          The app
   小科学家_网络星图版.html           Main page: markup, styles and all application logic
   chem_courses.js                 GRAPH_COURSES, GRAPH_QUIZ
@@ -158,4 +180,3 @@ docs/screenshots/                Screenshots used in this README
 - Progress lives in one browser; use export / import to move it. There are no accounts and no sync.
 - Only chemistry is populated. The data scripts are generated from a knowledge-graph source that is not
   part of this repository, so the content cannot be regenerated from here.
-- There are no automated tests yet.

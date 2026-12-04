@@ -1,0 +1,25 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # The browser tests drive the Google Chrome that is preinstalled on GitHub's Ubuntu runners,
+      # so no browser has to be downloaded.
+      - run: npm test
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
