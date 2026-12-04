@@ -1,0 +1,8 @@
+node_modules
+.git
+.github
+data
+tests
+docs
+project制作
+*.md

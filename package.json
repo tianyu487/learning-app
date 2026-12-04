@@ -1,15 +1,19 @@
 {
   "name": "little-scientist",
   "private": true,
-  "description": "Tests for the Little Scientist learning app. The app itself has no dependencies.",
+  "description": "Little Scientist: a static learning app plus an optional Node.js server for accounts and progress sync.",
   "type": "module",
   "scripts": {
+    "start": "node server/index.js",
     "test": "node --test --test-concurrency=1 \"tests/*.test.mjs\""
   },
   "devDependencies": {
     "puppeteer-core": "^24.0.0"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "express": "^5.3.0"
   }
 }

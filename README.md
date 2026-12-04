@@ -8,11 +8,11 @@ Little Scientist is a browser-based learning app for children and teenagers. It 
 a **map of 324 knowledge points** drawn as a galaxy, and lets a learner light up each star by doing a
 hands-on project or a short course and then **answering questions about it** — never by ticking a box.
 
-It is a single static web page: no framework, no build step, no server, no account. Node.js is used only
-to run the tests.
+The app itself is static — no framework, no build step — and works offline. An optional **Node.js server**
+adds accounts and syncs progress across devices, with a merge that never loses work done offline.
 
 **▶ Live demo: <https://tianyu487.github.io/learning-app/>**
-&nbsp;·&nbsp; The interface is in Chinese. Progress is stored only in your own browser.
+&nbsp;·&nbsp; The interface is in Chinese. The demo runs without the server, so progress stays in your browser.
 
 ![The knowledge galaxy: 324 knowledge points on 8 spiral arms, with the learned ones lit up](docs/screenshots/star-map.webp)
 
@@ -28,6 +28,7 @@ to run the tests.
 | **Portfolio and daily thinking** | A place to log finished work, and one short open question a day with a streak counter. |
 | **Parent and mentor views** | A parent view that reports "what the child has made" before any numbers, and a mentor view with lesson-preparation notes for each project. |
 | **Backup** | Export and import all progress as a JSON file. |
+| **Accounts and sync** | With the server running, learners log in and their progress follows them between devices. Work done offline on two devices is merged, never overwritten. See [docs/SYNC.md](docs/SYNC.md). |
 
 <table>
 <tr>
@@ -56,20 +57,32 @@ python3 -m http.server 8000      # optional — opening the file directly also w
 Keep the three folders `学习App/`, `化学项目库/` and `读经典项目库/` side by side: the app links to the
 project pages by relative path.
 
+**With accounts and sync** (Node.js 22.13 or later):
+
+```sh
+npm install
+npm start      # app + API on http://localhost:3000, data in data/xkx.db
+```
+
+A `Dockerfile` is included; [docs/DEPLOY.md](docs/DEPLOY.md) covers configuration, deployment and backups.
+
 ## Tests
 
 ```sh
 npm install
-npm test      # 36 tests, about 10 seconds; needs Google Chrome (or set CHROME_PATH)
+npm test      # 86 tests, about 20 seconds; needs Google Chrome (or set CHROME_PATH)
 ```
 
-The suite runs on every push and pull request (GitHub Actions) and covers three things:
+The suite runs on every push and pull request (GitHub Actions):
 
 | File | What it checks |
 |---|---|
 | `tests/data.test.mjs` | The generated content: the counts quoted in this README, unique ids, every quiz answer index and knowledge-point tag in range, every edge between real knowledge points, and **no cycles in the prerequisite graph** |
 | `tests/app.test.mjs` | The real page in headless Chrome: every view renders without errors, the **mastery rules** (levels 0–3, wrong answers never undo a right one, untested points stop at level 1), progress surviving a reload, the galaxy drawing all 324 stars **identically on every load** and highlighting exactly the prerequisite and follow-on chains, and progress export / import |
 | `tests/links.test.mjs` | Every link from the app to the project libraries, the site redirect, and every file the READMEs reference |
+| `tests/merge.test.mjs` | The sync merge rules on concrete cases, and **commutativity, associativity and idempotence on 3,000 random document triples** — plus "no correct answer is ever lost" |
+| `tests/server.test.mjs` | The API over real HTTP: registration and login rules, hashed passwords and sessions, expiry, rate limits, merging uploads, 12 simultaneous uploads, learners isolated from each other, oversized and malformed input, CORS |
+| `tests/sync.e2e.test.mjs` | Two simulated devices in headless Chrome using the real login dialog and server: progress moving between devices, combined portfolios and synced deletions, offline changes synced on reconnect, logout clearing a shared device, and no account controls on the static (GitHub Pages) copy |
 
 The content is generated outside this repository, so these tests are what stop a bad regeneration
 (a missing knowledge point, a prerequisite loop, a wrong answer index) from reaching learners.
@@ -87,11 +100,17 @@ flowchart TB
     ILLUST["chem_illust.js<br/>SVG illustrations<br/>8 courses · 41 knowledge points"]
   end
 
-  subgraph APP["App — one HTML file (CSS + vanilla JS, no dependencies)"]
+  subgraph APP["App — static files (vanilla JS, no framework, works offline)"]
     STATE["State store<br/>one object in localStorage"]
+    SYNC["sync.js + progress-merge.js<br/>offline-first sync, conflict-free merge"]
     ENGINE["Evaluation engine<br/>quiz answers → mastery level 0–3"]
     GALAXY["Galaxy renderer<br/>deterministic polar layout → SVG"]
     VIEWS["Views<br/>home · ladder · courses · galaxy · dashboard<br/>portfolio · daily thinking · parent · mentor"]
+  end
+
+  subgraph SRV["Optional server — Node.js + Express"]
+    API["REST API<br/>accounts · sessions · progress"]
+    DB[("SQLite<br/>users · sessions · progress")]
   end
 
   LIB["Project library — static pages<br/>化学项目库/ · 读经典项目库/<br/>project cards · exercises · handover sheets"]
@@ -108,11 +127,14 @@ flowchart TB
   GALAXY --> VIEWS
   VIEWS -- "relative links" --> LIB
   STATE <-- "export / import" --> FILE
+  STATE <--> SYNC
+  SYNC <-- "HTTPS · bearer token<br/>upload → merged copy" --> API
+  API <--> DB
 ```
 
 ### Design decisions
 
-**No build, no dependencies.** The app is one HTML file of about 1,480 lines (roughly 300 CSS, 220 markup,
+**No build, no dependencies in the app.** The app is one HTML file of about 1,480 lines (roughly 300 CSS, 220 markup,
 950 JavaScript) plus four data scripts, and loads nothing from the network. It runs from `file://` or from
 any static host. Views are
 plain functions that write HTML into a container; navigation is a function that shows one container.
@@ -148,21 +170,33 @@ every load and a learner can build a mental map of it.
 6. Selecting a star highlights its full prerequisite chain and everything downstream of it
    (a transitive closure over the 249 prerequisite edges).
 
-**Progress belongs to the learner.** All state is one JSON object under a single `localStorage` key:
-quiz answers, portfolio entries, lab records, the daily-thinking streak and the current view mode. Nothing
-is sent anywhere. Export and import cover moving between devices until accounts exist.
+**Offline first, sync without conflicts.** All state is one JSON object under a single `localStorage` key,
+and every change is saved there first. With an account, the change is then uploaded; the server **merges**
+it with its stored copy instead of overwriting it, and every device adopts the merged result. The merge
+rules ("a correct answer beats a wrong one", deletions leave tombstones, the newer edit of a lab-record
+field wins) are commutative, associative and idempotent, so devices converge whatever order they sync in
+and never have to resolve a conflict — the same idea as a CRDT. Passwords are scrypt-hashed, sessions are
+stored as hashes, login is rate-limited, and logging out clears a shared device.
+Details, API and security choices: [docs/SYNC.md](docs/SYNC.md).
 
 ### Repository layout
 
 ```
 index.html                       Site entry point — redirects to the app (used by GitHub Pages)
-tests/                           Data, app and link tests (Node.js test runner + headless Chrome)
+server/                          Optional server: app.js (API), auth.js (hashing, tokens, rate limits),
+                                 db.js (SQLite schema), index.js (start-up)
+tests/                           Data, app, link, merge, API and two-device sync tests
+docs/SYNC.md · docs/DEPLOY.md    Sync design, API and security · running and deploying the server
+Dockerfile                       Container for the app + server
 学习App/                          The app
   小科学家_网络星图版.html           Main page: markup, styles and all application logic
   chem_courses.js                 GRAPH_COURSES, GRAPH_QUIZ
   chem_network.js                 CHEM_NETWORK (branches, topics, knowledge points, threads)
   chem_edges.js                   CHEM_EDGES (prerequisite and characterisation links)
   chem_illust.js                  ILLUST (SVG illustrations)
+  progress-merge.js               Merge rules for synced progress (shared with the server)
+  sync.js                         Login dialog and automatic sync (inactive without a server)
+  config.js                       Where the API is: null on GitHub Pages (offline mode)
 化学项目库/                        Chemistry project library — 7 projects, HX-L1 to HX-L6
   <project>/项目导师/               Mentor material: project card, exercises, knowledge-point map
   <project>/产品供应链/             Kit and supply handover sheet
@@ -177,6 +211,8 @@ docs/screenshots/                Screenshots used in this README
 ## Status and limitations
 
 - The interface and all content are in Chinese.
-- Progress lives in one browser; use export / import to move it. There are no accounts and no sync.
+- The live demo has no server, so it stays offline-only; accounts need the server to be deployed
+  (see [docs/DEPLOY.md](docs/DEPLOY.md)). There is no password reset, and parents and mentors share the
+  learner's account.
 - Only chemistry is populated. The data scripts are generated from a knowledge-graph source that is not
   part of this repository, so the content cannot be regenerated from here.

@@ -1,0 +1,4 @@
+{
+  "//": "The app folder holds classic browser scripts; this tells Node to load them as CommonJS, not ES modules.",
+  "type": "commonjs"
+}

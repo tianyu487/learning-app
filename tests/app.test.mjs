@@ -186,6 +186,21 @@ describe("mastery is computed from quiz answers", () => {
   });
 });
 
+describe("lab records", () => {
+  test("typed text and ticked checkboxes survive a reload", async () => {
+    const app = await openApp();
+    try {
+      await app.page.evaluate(() => {
+        recSet("HX-L1-001", "guess", "more yeast, more foam");
+        recChk("HX-L1-001", "opt0", { checked: true });
+      });
+      await app.page.reload({ waitUntil: "load" });
+      const saved = await app.page.evaluate(() => [recVal("HX-L1-001", "guess"), Boolean(recVal("HX-L1-001", "opt0"))]);
+      assert.deepEqual(saved, ["more yeast, more foam", true]);
+    } finally { await app.close(); }
+  });
+});
+
 describe("knowledge galaxy", () => {
   const positions = (page) => page.evaluate(() =>
     [...document.querySelectorAll("#starmap .gx-node")].map((n) => `${n.dataset.id}@${n.getAttribute("transform")
@@ -261,7 +276,8 @@ describe("progress backup", () => {
         return JSON.parse(decodeURIComponent(href.split(",")[1]));
       });
       assert.deepEqual(exported.quiz.demo, { 0: "ok" });
-      assert.deepEqual(Object.keys(exported).sort(), ["mode", "quiz", "record", "think", "works"]);
+      // del (deleted portfolio entries) and rt (lab-record edit times) are what make syncing safe.
+      assert.deepEqual(Object.keys(exported).sort(), ["del", "mode", "quiz", "record", "rt", "think", "works"]);
     } finally { await app.close(); }
   });
 

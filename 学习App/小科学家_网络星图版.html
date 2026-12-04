@@ -523,6 +523,8 @@
 <script src="chem_illust.js"></script>
 <script src="chem_network.js"></script>
 <script src="chem_edges.js"></script>
+<script src="config.js"></script>
+<script src="progress-merge.js"></script>
 <script>
 /* ============ 数据：六份学习资料 + 读经典线 ============ */
 const KP_AX={know:'知识',think:'思维',logic:'逻辑'};
@@ -697,7 +699,7 @@ const RECORD={
  'DJ-L3':{guess:'你猜现场字条是哪支笔写的？',opts:['选几支嫌疑笔','用其中一支写"罪证"','加柠檬汁密写暗线','别的'],guard:'同一张纸、同一起跑线、同样的水——只让"笔"不同才公平。',cols:['现场墨','嫌疑笔'],rows:['笔 / 样本','跑出的色带组合','和现场是否一致'],finds:['黑墨裂成蓝紫粉（是混合物）','每支笔色带组合不同（墨水指纹）','现场=某支笔的组合 → 锁定','靠排除法排掉其它笔']},
 };
 function recVal(id,k){return (S.record[id]||{})[k]||'';}
-function recSet(id,k,v){S.record[id]=S.record[id]||{};S.record[id][k]=v;save();}
+function recSet(id,k,v){S.record[id]=S.record[id]||{};S.record[id][k]=v;S.rt=S.rt||{};S.rt[ProgressMerge.recordTimeKey(id,k)]=Date.now();save();}
 function recChk(id,k,el){recSet(id,k,el.checked?1:'');}
 
 /* ============ 每日思辨题库 ============ */
@@ -719,9 +721,9 @@ const THINK=[
 /* ============ 状态 ============ */
 const LS='xkx_state_v1';
 let S=load();
-function load(){try{return Object.assign(def(),JSON.parse(localStorage.getItem(LS))||{})}catch(e){return def()}}
-function def(){return{quiz:{},works:[],record:{},think:{streak:0,last:'',idx:0},mode:'stu'}}
-function save(){localStorage.setItem(LS,JSON.stringify(S))}
+function load(){try{const raw=JSON.parse(localStorage.getItem(LS))||{};return Object.assign(def(),ProgressMerge.normalize(raw),{mode:raw.mode||'stu'})}catch(e){return def()}}
+function def(){return{quiz:{},works:[],del:{},record:{},rt:{},think:{streak:0,last:'',idx:0},mode:'stu'}}
+function save(){localStorage.setItem(LS,JSON.stringify(S));if(window.XKXSync)XKXSync.changed();}
 function today(){const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()}
 function kpId(p,i){return p.id+'-'+i}
 
@@ -963,7 +965,7 @@ function exportProgress(){
 }
 function importProgress(inp){
   const f=inp.files&&inp.files[0];if(!f)return;const r=new FileReader();
-  r.onload=()=>{try{const d=JSON.parse(r.result);S=Object.assign(def(),d);save();alert('进度已恢复 ✓');renderParent();}catch(e){alert('文件读不出来，换一个备份文件试试');}inp.value='';};
+  r.onload=()=>{try{const d=JSON.parse(r.result);if(!d||typeof d!=='object'||Array.isArray(d))throw new Error('not a backup');S=Object.assign(def(),ProgressMerge.normalize(d),{mode:S.mode});save();alert('进度已恢复 ✓');renderParent();}catch(e){alert('文件读不出来，换一个备份文件试试');}inp.value='';};
   r.readAsText(f);
 }
 
@@ -1230,7 +1232,7 @@ function renderPath(){
 function addWork(){
   const t=document.getElementById('w-title').value.trim(),d=document.getElementById('w-desc').value.trim();
   if(!t){alert('先写一句"做出了什么"吧～');return;}
-  S.works.unshift({t,d,date:today()});save();
+  S.works.unshift({wid:ProgressMerge.newId(),t,d,date:today(),ts:Date.now()});save();
   document.getElementById('w-title').value='';document.getElementById('w-desc').value='';renderWorks();
 }
 function renderWorks(){
@@ -1238,7 +1240,7 @@ function renderWorks(){
   if(!S.works.length){w.innerHTML='<div class="note">还没有作品。每完成一个项目，回来留一条"成果 + 一句讲解"。</div>';return;}
   w.innerHTML=S.works.map((x,i)=>`<div class="work"><div class="wt">🏆 ${esc(x.t)}</div>${x.d?`<div class="wd">"${esc(x.d)}"</div>`:''}<div class="wm">${x.date} ｜ <a href="#" onclick="delWork(${i});return false;" style="color:#a99;">删除</a></div></div>`).join('');
 }
-function delWork(i){if(confirm('删除这条作品？')){S.works.splice(i,1);save();renderWorks();}}
+function delWork(i){if(confirm('删除这条作品？')){const w=S.works[i];S.del=S.del||{};if(w&&w.wid)S.del[w.wid]=1;S.works.splice(i,1);save();renderWorks();}}
 function esc(s){return s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
 
 /* ============ 每日思辨 ============ */
@@ -1474,5 +1476,6 @@ function cResult(c){const el=document.getElementById('cqz-result');if(!el)return
    <div class="btnrow"><button class="btn btn-g" onclick="openCourse('${c.id}')">← 回到这门课</button></div></div>`;
 }
 </script>
+<script src="sync.js"></script>
 </body>
 </html>
